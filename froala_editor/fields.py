@@ -32,6 +32,10 @@ class FroalaField(Field):
         setattr(model_instance, self.attname, value)
         return value
 
+    def get_db_prep_save(self, value, connection):
+        # QuerySet.update() and bulk_update() skip pre_save; every write passes through here.
+        return super().get_db_prep_save(clean_html(value), connection)
+
     def formfield(self, **kwargs):
         if self.use_froala:
             widget = FroalaEditor(options=self.options, theme=self.theme, plugins=self.plugins,

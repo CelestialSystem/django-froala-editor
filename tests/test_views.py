@@ -130,12 +130,14 @@ class FileUploadTests(UploadTestBase):
     def test_anonymous_is_refused(self):
         self.assertEqual(self.post(self.url, upload('a.pdf', PDF)).status_code, 403)
 
-    def test_logged_in_pdf_is_accepted_with_absolute_link(self):
+    def test_logged_in_pdf_is_accepted_with_relative_link(self):
+        # The link is stored inside the user's HTML, so it stays relative: an absolute one breaks
+        # behind an HTTPS proxy or after a domain change.
         self.login()
         response = self.post(self.url, upload('a.pdf', PDF, 'application/pdf'))
         self.assertEqual(response.status_code, 200)
         link = response.json()['link']
-        self.assertTrue(link.startswith('http://testserver/media/uploads/froala_editor/files/'))
+        self.assertTrue(link.startswith('/media/uploads/froala_editor/files/'), link)
 
     def test_get_is_not_allowed(self):
         self.login()

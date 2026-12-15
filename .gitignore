@@ -6,3 +6,6 @@
 dist
 build
 MANIFEST
+# Sample project
+sampleproject/db.sqlite3
+sampleproject/media/

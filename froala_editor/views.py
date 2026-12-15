@@ -109,7 +109,7 @@ def check_file(the_file):
         raise UploadError(_('This file type is not allowed.'))
 
 
-def save(request, the_file, default_path):
+def save(request, the_file, default_path, absolute_link):
     upload_to = getattr(settings, 'FROALA_UPLOAD_PATH', default_path)
     try:
         name = get_valid_filename(os.path.basename(the_file.name))
@@ -117,25 +117,28 @@ def save(request, the_file, default_path):
         raise UploadError(_('Invalid file name.'))
     # A random prefix keeps names unguessable and stops one upload replacing another.
     path = storage.save(os.path.join(upload_to, '%s_%s' % (uuid.uuid4().hex[:16], name)), the_file)
-    return JsonResponse({'link': request.build_absolute_uri(storage.url(path))})
+    link = storage.url(path)
+    # Images keep the absolute link they have always had; file links stay relative, as before,
+    # because they are stored inside the user's HTML.
+    return JsonResponse({'link': request.build_absolute_uri(link) if absolute_link else link})
 
 
-def handle_upload(request, check, default_path):
+def handle_upload(request, check, default_path, absolute_link):
     if not has_upload_permission(request):
         return error(_('You do not have permission to upload files.'), 403)
     try:
         the_file = get_upload(request)
         check(the_file)
-        return save(request, the_file, default_path)
+        return save(request, the_file, default_path, absolute_link)
     except UploadError as e:
         return error(e.message, e.status)
 
 
 @require_POST
 def image_upload(request):
-    return handle_upload(request, check_image, 'uploads/froala_editor/images/')
+    return handle_upload(request, check_image, 'uploads/froala_editor/images/', absolute_link=True)
 
 
 @require_POST
 def file_upload(request):
-    return handle_upload(request, check_file, 'uploads/froala_editor/files/')
+    return handle_upload(request, check_file, 'uploads/froala_editor/files/', absolute_link=False)

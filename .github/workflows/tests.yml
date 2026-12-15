@@ -18,15 +18,28 @@ jobs:
     name: Python ${{ matrix.python }}, Django ${{ matrix.django }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    continue-on-error: ${{ matrix.django == 'main' }}
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.12", "3.13", "3.14", "3.15"]
-        django: ["latest 6.1.x"]
         include:
+          # Every supported Django and Python pair (see the README's Supported versions).
+          - {django: "5.2", python: "3.10"}
+          - {django: "5.2", python: "3.11"}
+          - {django: "5.2", python: "3.12"}
+          - {django: "5.2", python: "3.13"}
+          - {django: "5.2", python: "3.14"}
+          - {django: "6.0", python: "3.12"}
+          - {django: "6.0", python: "3.13"}
+          - {django: "6.0", python: "3.14"}
+          - {django: "6.1", python: "3.12"}
+          - {django: "6.1", python: "3.13"}
+          - {django: "6.1", python: "3.14"}
+          - {django: "6.1", python: "3.15"}
           # The lowest Django the package allows, on the lowest Python it allows.
-          - python: "3.12"
-            django: "6.1.0"
+          - {django: "5.2.3", python: "3.10"}
+          # Django's next release, so the <6.2 cap can be lifted as soon as it works. Allowed to fail.
+          - {django: "main", python: "3.15"}
 
     steps:
       - uses: actions/checkout@v4
@@ -40,11 +53,21 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          if [ "${{ matrix.django }}" = "6.1.0" ]; then
-            python -m pip install "Django==6.1"
-          fi
-          python -m pip install -e ".[sanitize]"
-          python -m pip check
+          case "${{ matrix.django }}" in
+            main)
+              # The package caps Django below 6.2, so install it without letting pip replace Django.
+              python -m pip install "https://github.com/django/django/archive/main.tar.gz" "nh3>=0.2.14"
+              python -m pip install --no-deps -e .
+              ;;
+            *.*.*)
+              python -m pip install "Django==${{ matrix.django }}" -e ".[sanitize]"
+              python -m pip check
+              ;;
+            *)
+              python -m pip install "Django~=${{ matrix.django }}.0" -e ".[sanitize]"
+              python -m pip check
+              ;;
+          esac
           python -c "import django, sys; print('Python', sys.version.split()[0], 'Django', django.get_version())"
 
       - name: Run tests
@@ -52,6 +75,12 @@ jobs:
 
       - name: Django system checks
         run: DJANGO_SETTINGS_MODULE=tests.settings python -m django check
+
+      - name: Sample project smoke test
+        # Renders the admin form and the form outside the admin, and checks every /static/ file they load exists.
+        run: |
+          python sampleproject/manage.py check
+          python sampleproject/smoke.py
 
   package:
     name: Build and check the package
@@ -78,8 +107,8 @@ jobs:
           # The editor build ships inside the wheel; a packaging change that drops it breaks every install.
           grep -q "froala_editor/static/froala_editor/js/froala_editor.min.js" <<< "$listing"
           grep -q "froala_editor/static/froala_editor/css/froala_editor.min.css" <<< "$listing"
-          if grep -qE " tests/| runtests.py" <<< "$listing"; then
-            echo "tests/ or runtests.py ended up in the wheel" >&2
+          if grep -qE " tests/| runtests.py| sampleproject/" <<< "$listing"; then
+            echo "tests/, runtests.py or sampleproject/ ended up in the wheel" >&2
             exit 1
           fi
           python -m venv /tmp/wheel-env

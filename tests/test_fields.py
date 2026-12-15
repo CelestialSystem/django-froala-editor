@@ -85,6 +85,77 @@ class SanitizeTests(TestCase):
             self.assertIn(kept, page.content)
 
     @override_settings(FROALA_SANITIZE_HTML=True)
+    def test_on_keeps_video_embeds_from_known_hosts(self):
+        html = ('<span class="fr-video fr-dvb fr-draggable"><iframe width="640" height="360" '
+                'src="https://www.youtube.com/embed/abc?&amp;wmode=opaque" frameborder="0" allowfullscreen=""></iframe></span>'
+                '<span class="fr-video"><iframe src="https://player.vimeo.com/video/1"></iframe></span>')
+        page = Page.objects.create(content=html)
+        page.refresh_from_db()
+        self.assertIn('<iframe', page.content)
+        self.assertIn('src="https://www.youtube.com/embed/abc', page.content)
+        self.assertIn('src="https://player.vimeo.com/video/1"', page.content)
+        self.assertIn('allowfullscreen', page.content)
+
+    @override_settings(FROALA_SANITIZE_HTML=True)
+    def test_on_drops_iframes_from_other_hosts(self):
+        for src in ('https://evil.example/x', 'javascript:alert(1)', '//evil.example/x',
+                    'https://www.youtube.com.evil.example/embed/x', 'data:text/html,<script>alert(1)</script>'):
+            with self.subTest(src=src):
+                cleaned = FroalaField().to_python('<iframe src="%s"></iframe>' % src)
+                self.assertNotIn('evil', cleaned)
+                self.assertNotIn('javascript', cleaned)
+                self.assertNotIn('data:', cleaned)
+
+    @override_settings(FROALA_SANITIZE_HTML=True, FROALA_SANITIZE_IFRAME_HOSTS=['video.example.com'])
+    def test_iframe_hosts_setting(self):
+        field = FroalaField()
+        self.assertIn('src="https://video.example.com/e/1"',
+                      field.to_python('<iframe src="https://video.example.com/e/1"></iframe>'))
+        self.assertNotIn('youtube', field.to_python('<iframe src="https://www.youtube.com/embed/abc"></iframe>'))
+
+    @override_settings(FROALA_SANITIZE_HTML=True)
+    def test_on_keeps_base64_images_only(self):
+        field = FroalaField()
+        image = '<img src="data:image/png;base64,iVBORw0KGgo=" class="fr-fic">'
+        self.assertIn('src="data:image/png;base64,iVBORw0KGgo="', field.to_python(image))
+        for html in ('<a href="data:text/html;base64,PHNjcmlwdD4=">x</a>',
+                     '<img src="data:text/html;base64,PHNjcmlwdD4=">',
+                     '<img src="data:image/svg+xml;base64,PHN2Zz4=">',
+                     '<video src="data:video/mp4;base64,AAAA"></video>'):
+            with self.subTest(html=html):
+                self.assertNotIn('data:', field.to_python(html))
+
+    @override_settings(FROALA_SANITIZE_HTML=True)
+    def test_on_drops_id_and_name(self):
+        cleaned = FroalaField().to_python('<p id="x">a</p><a name="y" href="https://e.com">b</a><img id="z" src="a.png">')
+        self.assertNotIn('id=', cleaned)
+        self.assertNotIn('name=', cleaned)
+        self.assertIn('href="https://e.com"', cleaned)
+
+    @override_settings(FROALA_SANITIZE_HTML=True)
+    def test_queryset_update_is_cleaned(self):
+        page = Page.objects.create(content='<p>ok</p>')
+        Page.objects.filter(pk=page.pk).update(content='<p>u</p><script>alert(1)</script>')
+        page.refresh_from_db()
+        self.assertEqual(page.content, '<p>u</p>')
+
+    @override_settings(FROALA_SANITIZE_HTML=True)
+    def test_bulk_update_is_cleaned(self):
+        pages = [Page.objects.create(content='<p>ok</p>') for _ in range(2)]
+        for page in pages:
+            page.content = '<p>b</p><img src="a.png" onerror="alert(1)"><script>alert(2)</script>'
+        Page.objects.bulk_update(pages, ['content'])
+        for page in pages:
+            page.refresh_from_db()
+            self.assertNotIn('<script', page.content)
+            self.assertNotIn('onerror', page.content)
+
+    @override_settings(FROALA_SANITIZE_HTML=True)
+    def test_bulk_create_is_cleaned(self):
+        Page.objects.bulk_create([Page(content='<p>c</p><script>alert(3)</script>')])
+        self.assertFalse(Page.objects.filter(content__contains='<script').exists())
+
+    @override_settings(FROALA_SANITIZE_HTML=True)
     def test_form_clean_sanitizes_too(self):
         field = FroalaField()
         self.assertNotIn('<script', field.clean('<p>a</p><script>x</script>', None))

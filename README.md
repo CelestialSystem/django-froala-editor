@@ -4,10 +4,15 @@
 
 ## Supported versions
 
-| django-froala-editor | Django | Python |
-|---|---|---|
-| 6.0.0 and later | 6.1 | 3.12, 3.13, 3.14, 3.15 |
-| 5.6.0 and earlier | not declared | not declared |
+django-froala-editor 6.0.0 and later supports these Django and Python pairs:
+
+| Django | Python |
+|---|---|
+| 5.2 (LTS), 5.2.3 or later | 3.10, 3.11, 3.12, 3.13, 3.14 |
+| 6.0 | 3.12, 3.13, 3.14 |
+| 6.1 | 3.12, 3.13, 3.14, 3.15 |
+
+Django 6.2 and later aren't allowed until a release has been tested with them. 5.6.0 and earlier didn't declare any versions.
 
 ## Getting started
 
@@ -184,7 +189,15 @@ Install the `sanitize` extra and turn it on:
 FROALA_SANITIZE_HTML = True
 ```
 
-Every `FroalaField` then cleans its value with [nh3](https://pypi.org/project/nh3/) when the form is validated and when the model is saved: scripts, event handlers, `javascript:` links and tags the editor doesn't produce are removed, while formatting, `class` and `style`, `data-*` attributes, links, images, tables and video are kept. `FROALA_SANITIZE_OPTIONS` is a dict of `nh3.clean()` arguments that replace the defaults (see `froala_editor/sanitize.py`), for example to allow `iframe` embeds from a host you trust. If the setting is on and nh3 isn't installed, `manage.py check` reports `froala_editor.E001`.
+Every `FroalaField` then cleans its value with [nh3](https://pypi.org/project/nh3/) when the form is validated and on every write to the database, including `QuerySet.update()`, `bulk_update()` and `bulk_create()`.
+
+- **Removed:** scripts, event handlers, `javascript:` links, `id` and `name` attributes (so stored content can't shadow the page's own elements or variables), and any tag the editor doesn't produce.
+- **Kept:** formatting, `class` and `style`, `data-*` attributes, links, images, tables, and `<video>`.
+- **Video embeds:** an `<iframe>` is kept only when its `src` is `https://` on a host in `FROALA_SANITIZE_IFRAME_HOSTS`. The default list is the hosts the editor's video plugin embeds from: YouTube (including youtube-nocookie.com), Vimeo, Dailymotion and Loom. Any other iframe is removed.
+- **Base64 images:** a `data:` URL is kept only on `<img src>`, and only for PNG, JPEG, GIF and WebP. It's removed everywhere else, and SVG `data:` images are always removed.
+- **`style` isn't filtered.** Inline styles the editor writes, such as colours, sizes and alignment, need it. The same attribute also lets someone posting raw HTML lay content over the page, for example with `position: fixed`. If that matters for where you show the content, pass `filter_style_properties` (the CSS properties to keep) in `FROALA_SANITIZE_OPTIONS`, or render the content inside an element styled `contain: paint`, which keeps even `position: fixed` content inside that element's box.
+
+`FROALA_SANITIZE_OPTIONS` is a dict of `nh3.clean()` arguments that replace the defaults (see `froala_editor/sanitize.py`). If the setting is on and nh3 isn't installed, `manage.py check` reports `froala_editor.E001`.
 
 Content saved before you turned it on isn't cleaned until it is saved again.
 
@@ -198,10 +211,10 @@ If set to True, it assumes [js-cookie](https://github.com/js-cookie/js-cookie) i
 
 ## Upgrading to 6.x
 
-- Django 6.1 (6.1.x only; installing it with Django 6.2 or later is refused until a release supports it) and Python 3.12 or newer are required.
+- Django 5.2 (5.2.3 or later), 6.0 or 6.1 and Python 3.10 or newer are required (see [Supported versions](#supported-versions)). Django 4.2 and older aren't supported.
 - **Uploads need a logged-in user.** Set `FROALA_UPLOAD_PERMISSION = 'public'` to keep anonymous uploads.
 - Uploads are limited to 10 MB, images must really be JPEG, PNG, GIF or WebP, and SVG, HTML and script files are refused. See [Uploads](#uploads) to change the lists.
-- Uploaded names get a random prefix, and the file upload link is now absolute, like the image one.
+- Uploaded names get a random prefix.
 - `GET` requests and requests without a file get 405 and 400 instead of a server error.
 - `FroalaField(third_party=...)`, `FroalaField(use_froala=...)` and the `image_upload` / `file_upload` arguments now work; before, they were ignored.
 - A `language` in a field's `options` now loads its language file.
@@ -213,9 +226,20 @@ If set to True, it assumes [js-cookie](https://github.com/js-cookie/js-cookie) i
 python -m venv venv && . venv/bin/activate
 pip install -e ".[sanitize]"
 python runtests.py
+python sampleproject/smoke.py
+```
+
+`sampleproject/` is a small Django project using the package, with the editor in the admin and on a plain form page (`/`). `smoke.py` renders both and checks every static file they load exists; CI runs it on every supported Django and Python pair. To try it by hand:
+
+```bash
+python sampleproject/manage.py migrate
+python sampleproject/manage.py createsuperuser
+python sampleproject/manage.py runserver
 ```
 
 ### Release
+
+Release only when the bundled editor in `froala_editor/static/` is the same version as `setup.py`; the sync-version workflow updates both together.
 
 ```bash
 pip install build twine
