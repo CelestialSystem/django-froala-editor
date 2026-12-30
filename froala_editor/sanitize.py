@@ -43,8 +43,9 @@ URL_SCHEMES = {'http', 'https', 'mailto', 'tel', 'data'}
 
 # Where the editor's video plugin embeds from.
 IFRAME_HOSTS = (
-    'www.youtube.com', 'youtube.com', 'www.youtube-nocookie.com', 'player.vimeo.com',
-    'www.dailymotion.com', 'geo.dailymotion.com', 'www.loom.com',
+    'www.youtube.com', 'youtube.com', 'www.youtube-nocookie.com',
+    'player.vimeo.com', 'vimeo.com', 'www.vimeo.com',  # event embeds stay on vimeo.com
+    'www.dailymotion.com', 'geo.dailymotion.com', 'www.loom.com', 'rutube.ru', 'play.vidyard.com',
 )
 
 DATA_IMAGE_PREFIXES = ('data:image/png;', 'data:image/jpeg;', 'data:image/jpg;', 'data:image/gif;', 'data:image/webp;')
@@ -63,7 +64,9 @@ def filter_attribute(tag, attribute, value):
         return None
     if tag == 'iframe' and attribute == 'src':
         parts = urlsplit(value.strip())
-        if parts.scheme != 'https' or (parts.hostname or '') not in iframe_hosts():
+        # netloc, not hostname: in https://evil.example\@www.youtube.com/ hostname is www.youtube.com,
+        # but a browser reads the backslash as a slash and loads evil.example.
+        if parts.scheme != 'https' or parts.netloc.lower() not in iframe_hosts():
             return None
     return value
 

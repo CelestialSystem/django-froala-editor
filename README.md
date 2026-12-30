@@ -193,7 +193,7 @@ Every `FroalaField` then cleans its value with [nh3](https://pypi.org/project/nh
 
 - **Removed:** scripts, event handlers, `javascript:` links, `id` and `name` attributes (so stored content can't shadow the page's own elements or variables), and any tag the editor doesn't produce.
 - **Kept:** formatting, `class` and `style`, `data-*` attributes, links, images, tables, and `<video>`.
-- **Video embeds:** an `<iframe>` is kept only when its `src` is `https://` on a host in `FROALA_SANITIZE_IFRAME_HOSTS`. The default list is the hosts the editor's video plugin embeds from: YouTube (including youtube-nocookie.com), Vimeo, Dailymotion and Loom. Any other iframe is removed.
+- **Video embeds:** an `<iframe>` is kept only when its `src` is `https://` on a host in `FROALA_SANITIZE_IFRAME_HOSTS`. The default list is the hosts the editor's video plugin embeds from: YouTube (including youtube-nocookie.com), Vimeo, Dailymotion, Loom, Rutube and Vidyard. The host has to match exactly, so a URL with a username or a port in it is removed unless you list it that way. Any other iframe is removed.
 - **Base64 images:** a `data:` URL is kept only on `<img src>`, and only for PNG, JPEG, GIF and WebP. It's removed everywhere else, and SVG `data:` images are always removed.
 - **`style` isn't filtered.** Inline styles the editor writes, such as colours, sizes and alignment, need it. The same attribute also lets someone posting raw HTML lay content over the page, for example with `position: fixed`. If that matters for where you show the content, pass `filter_style_properties` (the CSS properties to keep) in `FROALA_SANITIZE_OPTIONS`, or render the content inside an element styled `contain: paint`, which keeps even `position: fixed` content inside that element's box.
 

@@ -99,12 +99,24 @@ class SanitizeTests(TestCase):
     @override_settings(FROALA_SANITIZE_HTML=True)
     def test_on_drops_iframes_from_other_hosts(self):
         for src in ('https://evil.example/x', 'javascript:alert(1)', '//evil.example/x',
-                    'https://www.youtube.com.evil.example/embed/x', 'data:text/html,<script>alert(1)</script>'):
+                    'https://www.youtube.com.evil.example/embed/x', 'data:text/html,<script>alert(1)</script>',
+                    # A browser reads the backslash as a slash, so these load evil.example.
+                    'https://evil.example\\@www.youtube.com/embed/x', 'https://evil.example\\\\@www.youtube.com/embed/x',
+                    'https://evil.example\t\\@www.youtube.com/embed/x'):
             with self.subTest(src=src):
                 cleaned = FroalaField().to_python('<iframe src="%s"></iframe>' % src)
                 self.assertNotIn('evil', cleaned)
                 self.assertNotIn('javascript', cleaned)
                 self.assertNotIn('data:', cleaned)
+
+    @override_settings(FROALA_SANITIZE_HTML=True)
+    def test_on_keeps_every_video_plugin_host(self):
+        for src in ('https://www.youtube.com/embed/abc', 'https://player.vimeo.com/video/1',
+                    'https://vimeo.com/event/1/embed/abc', 'https://www.vimeo.com/event/1/embed/abc',
+                    'https://www.dailymotion.com/embed/video/abc', 'https://rutube.ru/play/embed/abc',
+                    'https://play.vidyard.com/abc', 'https://WWW.YouTube.com/embed/abc'):
+            with self.subTest(src=src):
+                self.assertIn('src="%s"' % src, FroalaField().to_python('<iframe src="%s"></iframe>' % src))
 
     @override_settings(FROALA_SANITIZE_HTML=True, FROALA_SANITIZE_IFRAME_HOSTS=['video.example.com'])
     def test_iframe_hosts_setting(self):

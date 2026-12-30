@@ -34,7 +34,7 @@ echo "Copying core library css & js to /webroot/js// & /webroot/css ......"
  /bin/cp -fr package/js/*   froala_editor/static/froala_editor/js/
 echo "Done ..."
 rm -rf package/ ${PACKAGE_NAME}-${PACKAGE_VERSION}.tgz
-python setup.py sdist
+python -m build
 echo "DIST package name: "
 ls dist/
 ARCHIVE_NAME="${BUILD_REPO_NAME}-${TRAVIS_BRANCH}-${PACKAGE_VERSION}.tar.gz"
